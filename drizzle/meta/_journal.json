@@ -15,6 +15,20 @@
       "when": 1791983959491,
       "tag": "0001_tidy_molten_man",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795967958877,
+      "tag": "0002_wooden_quentin_quire",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795968125449,
+      "tag": "0003_low_randall_flagg",
+      "breakpoints": true
     }
   ]
 }

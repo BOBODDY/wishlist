@@ -23,6 +23,7 @@ export async function createGift(db: Db, input: NewGift): Promise<Gift> {
       estimatedPrice: input.estimatedPrice,
       imageURL: input.imageURL,
       purchaseURL: input.purchaseURL,
+      tags: input.tags,
       isClaimable: input.isClaimable,
       isClaimed: false,
     })
@@ -39,6 +40,7 @@ export async function updateGift(db: Db, id: string, input: NewGift): Promise<Gi
       estimatedPrice: input.estimatedPrice,
       imageURL: input.imageURL,
       purchaseURL: input.purchaseURL,
+      tags: input.tags,
       isClaimable: input.isClaimable,
       // Use the current row's claim, never a potentially stale editor snapshot.
       isClaimed: input.isClaimable ? gifts.isClaimed : false,

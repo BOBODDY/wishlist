@@ -8,11 +8,13 @@ Built with Next.js 16 (App Router, React 19), TypeScript, Drizzle ORM, and Postg
 
 | Route | Description |
 |---|---|
-| `/` | The wishlist. Gifts are listed unclaimed first, then claimed. Claiming asks for confirmation; unclaiming is immediate. |
+| `/` | The wishlist, with tag filters and sorting by price, date added, or name. Claimed gifts stay last. Claiming asks for confirmation; unclaiming is immediate. |
 | `/new.html` | Add a gift. Requires logging in with `ADD_GIFT_PASSWORD`; sessions last eight hours. |
 | `/edit/[giftId]` | Edit or delete a gift, reached through its public **Edit gift** link. Requires the same password and eight-hour session as adding a gift. |
 
-The shared gift form lets you edit the name, description, image URL, purchase URL, estimated price, and claimability. Estimated prices are saved but remain hidden on the wishlist. Editing a gift preserves its claim state while it remains claimable; disabling claimability clears the claim atomically. Deleting a gift requires confirmation and permanently removes it.
+The shared gift form lets you edit the name, description, tags/categories, image URL, purchase URL, estimated price, and claimability. Enter tags separated by commas (up to eight, 40 characters each); whitespace and case are normalized, duplicates removed, and blank input clears tags. Estimated prices are saved but remain hidden on the wishlist. Editing a gift preserves its date added and claim state while it remains claimable; disabling claimability clears the claim atomically. Deleting a gift requires confirmation and permanently removes it.
+
+Tag filters include counts, **All gifts**, and **Untagged** when needed. Filters and sorting persist together in shareable URLs, for example `/?tag=photography&sort=price-asc`. Sorting supports price low/high, newest/oldest, and name A–Z/Z–A; unknown prices sort last within each claim group. Default order retains the original ID ordering. Existing gifts have no historical creation timestamps, so the date-added migration assigns them a shared migration timestamp; new gifts record their actual creation time.
 
 ## Getting started
 
@@ -103,6 +105,8 @@ The `gifts` table:
 | `estimated_price` | text | Optional; validated as a number, not shown on the wishlist |
 | `image_url` | text | Optional; must be `http`/`https` |
 | `purchase_url` | text | Optional; must be `http`/`https` |
+| `tags` | text[] | Defaults to an empty array; normalized lowercase tags |
+| `added_at` | timestamptz | Defaults to creation time; unchanged by edits. Pre-existing gifts receive the migration timestamp. |
 | `is_claimable` | boolean | Defaults to `false` for new gifts |
 | `is_claimed` | boolean | Defaults to `false`; public claims require `is_claimable`; editing preserves it unless claimability is disabled, which clears it |
 

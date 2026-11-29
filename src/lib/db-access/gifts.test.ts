@@ -16,6 +16,7 @@ describe('gifts db-access', () => {
         estimatedPrice: '85.00',
         imageURL: 'https://example.com/blanket.jpg',
         purchaseURL: 'https://example.com/buy-blanket',
+        tags: ['home', 'clothing'],
         isClaimable,
       });
 
@@ -24,6 +25,7 @@ describe('gifts db-access', () => {
       expect(created.isClaimed).toBe(false);
       expect(created.isClaimable).toBe(isClaimable);
       expect(created.estimatedPrice).toBe('85.00');
+      expect(created.tags).toEqual(['home', 'clothing']);
 
       const all = await listGifts(harness.db);
       expect(all).toEqual([created]);
@@ -41,6 +43,7 @@ describe('gifts db-access', () => {
         estimatedPrice: null,
         imageURL: null,
         purchaseURL: null,
+        tags: [],
         isClaimable: true,
       });
       const second = await createGift(harness.db, {
@@ -49,6 +52,7 @@ describe('gifts db-access', () => {
         estimatedPrice: null,
         imageURL: null,
         purchaseURL: null,
+        tags: [],
         isClaimable: true,
       });
 
@@ -123,6 +127,8 @@ describe('gifts db-access', () => {
         purchaseURL: null,
         isClaimed: false,
         isClaimable: true,
+        tags: [],
+        addedAt: expect.any(Date),
       });
       expect(rows[1]).toEqual({
         id: 'z-firestore-doc-2',
@@ -133,6 +139,8 @@ describe('gifts db-access', () => {
         purchaseURL: '',
         isClaimed: true,
         isClaimable: true,
+        tags: [],
+        addedAt: expect.any(Date),
       });
 
       await expect(
@@ -155,6 +163,7 @@ describe('gifts db-access', () => {
         estimatedPrice: null,
         imageURL: null,
         purchaseURL: null,
+        tags: [],
         isClaimable: false,
       });
 
@@ -237,6 +246,7 @@ describe('gifts db-access', () => {
         estimatedPrice: '125.50',
         imageURL: 'https://example.com/image.jpg',
         purchaseURL: 'https://example.com/buy',
+        tags: ['books', 'photography'],
         isClaimable: true,
         id: 'injected-id',
         isClaimed: true,
@@ -248,6 +258,7 @@ describe('gifts db-access', () => {
         estimatedPrice: changes.estimatedPrice,
         imageURL: changes.imageURL,
         purchaseURL: changes.purchaseURL,
+        tags: changes.tags,
       });
       expect(await getGift(harness.db, changes.id)).toBeNull();
 
@@ -257,11 +268,13 @@ describe('gifts db-access', () => {
         estimatedPrice: null,
         imageURL: null,
         purchaseURL: null,
+        tags: [],
         isClaimable: false,
       };
       expect(await updateGift(harness.db, original.id, cleared)).toEqual({
         id: original.id,
         ...cleared,
+        addedAt: original.addedAt,
         isClaimed: false,
       });
       expect(await getGift(harness.db, other.id)).toEqual(other);
@@ -279,6 +292,7 @@ describe('gifts db-access', () => {
         estimatedPrice: null,
         imageURL: null,
         purchaseURL: null,
+        tags: [],
         isClaimable: true,
       });
       await setGiftClaimed(harness.db, original.id, true);
@@ -302,6 +316,7 @@ describe('gifts db-access', () => {
         estimatedPrice: null,
         imageURL: null,
         purchaseURL: null,
+        tags: [],
         isClaimable: true,
       });
       await Promise.all([

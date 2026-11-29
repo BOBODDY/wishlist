@@ -27,6 +27,13 @@ export function GiftCard({ gift }: GiftCardProps) {
         {description ? (
           <p className="gift-description">{description}</p>
         ) : null}
+        {gift.tags.length > 0 ? (
+          <ul className="gift-tags" aria-label="Tags">
+            {gift.tags.map((tag) => (
+              <li key={tag} className="gift-tag">{tag}</li>
+            ))}
+          </ul>
+        ) : null}
       </div>
 
       <div className="gift-card-actions">

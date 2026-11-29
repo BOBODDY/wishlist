@@ -7,6 +7,7 @@ const validInput = {
   imageURL: '',
   purchaseURL: '',
   estimatedPrice: '',
+  tags: '',
   isClaimable: false,
 };
 
@@ -34,7 +35,7 @@ describe('parseGiftInput', () => {
     expect(parseGiftInput(input).ok).toBe(false);
   });
 
-  it.each(['name', 'description', 'imageURL', 'purchaseURL', 'estimatedPrice'])(
+  it.each(['name', 'description', 'imageURL', 'purchaseURL', 'estimatedPrice', 'tags'])(
     'rejects non-string %s',
     (field) => {
       expect(parseGiftInput({ ...validInput, [field]: 25 }).ok).toBe(false);
@@ -84,8 +85,26 @@ describe('parseGiftInput', () => {
         purchaseURL: null,
         estimatedPrice: null,
         isClaimable: false,
+        tags: [],
       },
     });
+  });
+
+  it('normalizes case and whitespace, deduplicates tags, and removes empty entries', () => {
+    expect(parseGiftInput({ ...validInput, tags: ' Books, ,books, Tabletop   Games, PHOTOGRAPHY, ' })).toMatchObject({
+      ok: true,
+      value: { tags: ['books', 'tabletop games', 'photography'] },
+    });
+    expect(parseGiftInput({ ...validInput, tags: ' , , ' })).toMatchObject({
+      ok: true,
+      value: { tags: [] },
+    });
+  });
+
+  it('rejects oversized tags and too many distinct tags without truncating them', () => {
+    expect(parseGiftInput({ ...validInput, tags: 'x'.repeat(41) }).ok).toBe(false);
+    expect(parseGiftInput({ ...validInput, tags: 'a,b,c,d,e,f,g,h,i' }).ok).toBe(false);
+    expect(parseGiftInput({ ...validInput, tags: `${'x'.repeat(40)},b,c,d,e,f,g,h` }).ok).toBe(true);
   });
 
   it.each(['imageURL', 'purchaseURL'])('rejects unsafe %s protocols', (field) => {

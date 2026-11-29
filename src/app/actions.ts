@@ -12,6 +12,7 @@ export async function addGiftAction(input: {
   imageURL: string;
   purchaseURL: string;
   estimatedPrice: string;
+  tags: string;
   isClaimable: boolean;
 }): Promise<GiftActionResult> {
   if (!(await hasAddGiftAccess())) {
@@ -49,6 +50,7 @@ export async function updateGiftAction(input: {
   imageURL: string;
   purchaseURL: string;
   estimatedPrice: string;
+  tags: string;
   isClaimable: boolean;
 }): Promise<GiftActionResult> {
   if (!(await hasAddGiftAccess())) {

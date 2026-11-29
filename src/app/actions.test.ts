@@ -35,6 +35,7 @@ const input = {
   imageURL: '',
   purchaseURL: '',
   estimatedPrice: '',
+  tags: '',
   isClaimable: true,
 };
 
@@ -98,9 +99,9 @@ describe('addGiftAction authorization boundary', () => {
 
   it.each([true, false])('writes a gift with claimability %s after valid login', async (isClaimable) => {
     expect(await authenticateAddGift(password)).toBe('success');
-    expect(await addGiftAction({ ...input, isClaimable })).toEqual({ ok: true });
+    expect(await addGiftAction({ ...input, tags: ' Books, books, Technology ', isClaimable })).toEqual({ ok: true });
     expect(await listGifts(harness.db)).toEqual([
-      expect.objectContaining({ name: input.name, isClaimed: false, isClaimable }),
+      expect.objectContaining({ name: input.name, tags: ['books', 'technology'], isClaimed: false, isClaimable }),
     ]);
   });
 });
@@ -114,6 +115,7 @@ describe('claimGiftAction remains public but honors claimability', () => {
       imageURL: null,
       purchaseURL: null,
       estimatedPrice: null,
+      tags: [],
     };
     const claimable = await createGift(harness.db, { ...common, isClaimable: true });
     const nonClaimable = await createGift(harness.db, { ...common, isClaimable: false });
@@ -242,6 +244,8 @@ describe('updateGiftAction editing', () => {
     { imageURL: 'javascript:alert(1)' },
     { estimatedPrice: 'not-a-number' },
     { isClaimable: 'true' },
+    { tags: ['books'] },
+    { tags: 'x'.repeat(41) },
   ])('uses existing gift validation before writing (%j)', async (invalidFields) => {
     await authenticateAddGift(password);
     await harness.db.insert(gifts).values({ id: 'legacy-id', name: 'Original' });
@@ -269,6 +273,7 @@ describe('updateGiftAction editing', () => {
       imageURL: ' https://example.com/image.jpg ',
       purchaseURL: ' https://example.com/buy ',
       estimatedPrice: ' 125.50 ',
+      tags: ' Books, Photography, books ',
       isClaimable: true,
     };
     expect(await updateGiftAction(changes)).toEqual({ ok: true });
@@ -279,6 +284,7 @@ describe('updateGiftAction editing', () => {
       imageURL: 'https://example.com/image.jpg',
       purchaseURL: 'https://example.com/buy',
       estimatedPrice: '125.50',
+      tags: ['books', 'photography'],
     });
     expect(await getGift(harness.db, other.id)).toEqual(other);
     expect(refresh).toHaveBeenCalledTimes(1);

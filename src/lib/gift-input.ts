@@ -5,6 +5,7 @@ export type NewGift = {
   purchaseURL: string | null;
   estimatedPrice: string | null;
   isClaimable: boolean;
+  tags: string[];
 };
 
 export type GiftActionResult = { ok: true } | { ok: false; error: string };
@@ -43,6 +44,7 @@ export function parseGiftInput(input: unknown): ParseGiftInputResult {
     typeof record.imageURL !== 'string' ||
     typeof record.purchaseURL !== 'string' ||
     typeof record.estimatedPrice !== 'string' ||
+    typeof record.tags !== 'string' ||
     typeof record.isClaimable !== 'boolean'
   ) {
     return { ok: false, error: 'Invalid gift data.' };
@@ -54,6 +56,12 @@ export function parseGiftInput(input: unknown): ParseGiftInputResult {
   }
 
   const description = record.description.trim() || null;
+  const tags = [...new Set(
+    record.tags.split(',').map((tag) => tag.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean),
+  )];
+  if (tags.length > 8 || tags.some((tag) => tag.length > 40)) {
+    return { ok: false, error: 'Use up to 8 tags, with at most 40 characters each.' };
+  }
 
   const rawImageURL = record.imageURL.trim();
   let imageURL: string | null = null;
@@ -94,6 +102,7 @@ export function parseGiftInput(input: unknown): ParseGiftInputResult {
       purchaseURL,
       estimatedPrice,
       isClaimable: record.isClaimable,
+      tags,
     },
   };
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "gifts" ADD COLUMN "tags" text[] DEFAULT '{}' NOT NULL;

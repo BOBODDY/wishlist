@@ -35,6 +35,7 @@ export function GiftForm({ gift }: { gift?: Gift }) {
       imageURL: String(formData.get('imageURL') ?? ''),
       purchaseURL: String(formData.get('purchaseURL') ?? ''),
       estimatedPrice: String(formData.get('estimatedPrice') ?? ''),
+      tags: String(formData.get('tags') ?? ''),
       isClaimable: formData.has('isClaimable'),
     };
     mutationPending.current = true;
@@ -114,6 +115,26 @@ export function GiftForm({ gift }: { gift?: Gift }) {
             rows={5}
             disabled={isPending}
           />
+        </div>
+
+        <div className="form-group">
+          <label htmlFor="tags" className="form-label">
+            Tags / categories (optional)
+          </label>
+          <input
+            type="text"
+            id="tags"
+            name="tags"
+            defaultValue={gift?.tags.join(', ') ?? ''}
+            placeholder="e.g. books, photography"
+            className="form-input"
+            aria-describedby="tags-help"
+            disabled={isPending}
+          />
+          <p id="tags-help" className="form-help">
+            Separate tags with commas. Up to 8 tags, 40 characters each.
+            Tags are saved in lowercase; leave blank to remove them.
+          </p>
         </div>
 
         <div className="form-group">

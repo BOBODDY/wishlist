@@ -75,6 +75,7 @@ body {
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
@@ -248,6 +249,100 @@ textarea:focus-visible {
 .btn-secondary:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* Tag filters */
+.gift-filters {
+  margin-bottom: 32px;
+}
+
+.filter-heading {
+  margin: 0 0 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.filter-options,
+.gift-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 24px;
+  color: var(--ink-primary);
+  font-size: 0.875rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.filter-chip:hover {
+  background: var(--bg-subtle);
+  border-color: var(--ink-primary);
+}
+
+.filter-chip[aria-current="page"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.filter-count {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-summary {
+  margin: 12px 0 0;
+  color: var(--ink-secondary);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.list-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.sort-control {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(100%, 250px);
+}
+
+.sort-note {
+  display: block;
+  margin-top: 4px;
+}
+
+.gift-tags {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  gap: 6px;
+}
+
+.gift-tag {
+  max-width: 100%;
+  padding: 2px 8px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-control);
+  color: var(--ink-secondary);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
 }
 
 /* Gift grid: 1 col <560px, 2 cols >=560px, 3 cols >=900px, 4 cols >=1180px */
