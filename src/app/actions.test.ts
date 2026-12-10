@@ -1,8 +1,9 @@
 import { refresh } from 'next/cache';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { gifts } from '@/db/schema';
+import { giftImages, gifts } from '@/db/schema';
 import { createTestDb, type TestDbHarness } from '@/db/test-harness';
 import { authenticateAddGift } from '@/lib/add-gift-auth';
+import { createGiftImage, giftImageExists } from '@/lib/db-access/gift-images';
 import { createGift, getGift, listGifts, setGiftClaimed } from '@/lib/db-access/gifts';
 import { addGiftAction, claimGiftAction, deleteGiftAction, updateGiftAction } from './actions';
 
@@ -45,6 +46,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await harness.db.delete(gifts);
+  await harness.db.delete(giftImages);
   cookieValues.clear();
   vi.clearAllMocks();
   vi.stubEnv('ADD_GIFT_PASSWORD', password);
@@ -319,5 +321,114 @@ describe('deleteGiftAction deletion', () => {
     expect(await listGifts(harness.db)).toEqual([second]);
     expect(await deleteGiftAction(request)).toEqual({ ok: false, error: 'Gift not found.' });
     expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe('uploaded image validation and immediate cleanup in gift actions', () => {
+  const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  it('creates and updates gifts with existing uploaded images and rejects missing ones', async () => {
+    await authenticateAddGift(password);
+    const missingId = '99999999-9999-9999-9999-999999999999';
+    expect(
+      await addGiftAction({ ...input, imageURL: `/api/images/${missingId}` }),
+    ).toEqual({
+      ok: false,
+      error: 'Uploaded image was not found. Please upload it again.',
+    });
+
+    const { id: imageId } = await createGiftImage(harness.db, {
+      contentType: 'image/png',
+      data: pngBytes,
+    });
+    expect(
+      await addGiftAction({ ...input, imageURL: `/api/images/${imageId}` }),
+    ).toEqual({ ok: true });
+
+    const [created] = await listGifts(harness.db);
+    expect(created.imageURL).toBe(`/api/images/${imageId}`);
+
+    expect(
+      await updateGiftAction({
+        ...input,
+        giftId: created.id,
+        imageURL: `/api/images/${missingId}`,
+      }),
+    ).toEqual({
+      ok: false,
+      error: 'Uploaded image was not found. Please upload it again.',
+    });
+    expect(await giftImageExists(harness.db, imageId)).toBe(true);
+  });
+
+  it('removes an unreferenced uploaded image immediately on replace or delete', async () => {
+    await authenticateAddGift(password);
+    const { id: firstImageId } = await createGiftImage(harness.db, {
+      contentType: 'image/png',
+      data: pngBytes,
+    });
+    const { id: secondImageId } = await createGiftImage(harness.db, {
+      contentType: 'image/png',
+      data: pngBytes,
+    });
+
+    const gift = await createGift(harness.db, {
+      name: 'Lamp',
+      description: null,
+      imageURL: `/api/images/${firstImageId}`,
+      purchaseURL: null,
+      estimatedPrice: null,
+      isClaimable: false,
+      tags: [],
+    });
+
+    expect(
+      await updateGiftAction({
+        ...input,
+        giftId: gift.id,
+        imageURL: `/api/images/${secondImageId}`,
+      }),
+    ).toEqual({ ok: true });
+    expect(await giftImageExists(harness.db, firstImageId)).toBe(false);
+    expect(await giftImageExists(harness.db, secondImageId)).toBe(true);
+
+    expect(await deleteGiftAction({ giftId: gift.id })).toEqual({ ok: true });
+    expect(await giftImageExists(harness.db, secondImageId)).toBe(false);
+  });
+
+  it('preserves a shared uploaded image when one referencing gift is edited or deleted', async () => {
+    await authenticateAddGift(password);
+    const { id: sharedImageId } = await createGiftImage(harness.db, {
+      contentType: 'image/png',
+      data: pngBytes,
+    });
+    const sharedUrl = `/api/images/${sharedImageId}`;
+
+    const first = await createGift(harness.db, {
+      name: 'First',
+      description: null,
+      imageURL: sharedUrl,
+      purchaseURL: null,
+      estimatedPrice: null,
+      isClaimable: false,
+      tags: [],
+    });
+    const second = await createGift(harness.db, {
+      name: 'Second',
+      description: null,
+      imageURL: sharedUrl,
+      purchaseURL: null,
+      estimatedPrice: null,
+      isClaimable: false,
+      tags: [],
+    });
+
+    expect(
+      await updateGiftAction({ ...input, giftId: first.id, imageURL: '' }),
+    ).toEqual({ ok: true });
+    expect(await giftImageExists(harness.db, sharedImageId)).toBe(true);
+
+    expect(await deleteGiftAction({ giftId: second.id })).toEqual({ ok: true });
+    expect(await giftImageExists(harness.db, sharedImageId)).toBe(false);
   });
 });

@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition, type FormEvent } from 'react';
+import { useRef, useState, useTransition, type ChangeEvent, type FormEvent } from 'react';
 import { addGiftAction, deleteGiftAction, updateGiftAction } from '@/app/actions';
 import type { Gift } from '@/db/schema';
-
+import { safeImageURL } from '@/lib/gift-input';
+import { ALLOWED_IMAGE_MIME_TYPES, MAX_IMAGE_BYTES } from '@/lib/image-upload';
+import { GiftImage } from './gift-image';
 export function GiftForm({ gift }: { gift?: Gift }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -13,10 +15,67 @@ export function GiftForm({ gift }: { gift?: Gift }) {
   const mutationPending = useRef(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [imageURL, setImageURL] = useState(gift?.imageURL ?? '');
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const previewSrc = safeImageURL(imageURL);
+
+  function resetFileInput() {
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (file.size === 0) {
+      setUploadError('Image file is empty.');
+      resetFileInput();
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setUploadError('Image must be 4 MB or smaller.');
+      resetFileInput();
+      return;
+    }
+    if (file.type && !(ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(file.type)) {
+      setUploadError('Unsupported image format. Use JPEG, PNG, WebP, or GIF.');
+      resetFileInput();
+      return;
+    }
+
+    setIsUploading(true);
+    setUploadError(null);
+    setError(null);
+    try {
+      const body = new FormData();
+      body.set('file', file);
+      const response = await fetch('/api/images', {
+        method: 'POST',
+        body,
+      });
+      const data = (await response.json().catch(() => null)) as
+        | { ok?: boolean; url?: string; error?: string }
+        | null;
+      if (!response.ok || !data?.ok || !data.url) {
+        setUploadError(data?.error ?? 'Could not upload image. Try again.');
+        return;
+      }
+      setImageURL(data.url);
+      resetFileInput();
+    } catch {
+      setUploadError('Could not upload image. Try again.');
+    } finally {
+      setIsUploading(false);
+    }
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isPending || mutationPending.current) return;
+    if (isPending || isUploading || mutationPending.current) return;
     setError(null);
 
     const form = event.currentTarget;
@@ -60,7 +119,7 @@ export function GiftForm({ gift }: { gift?: Gift }) {
   }
 
   function handleDelete() {
-    if (!gift || isPending || mutationPending.current) return;
+    if (!gift || isPending || isUploading || mutationPending.current) return;
     mutationPending.current = true;
     setDeleteError(null);
     startTransition(async () => {
@@ -138,17 +197,71 @@ export function GiftForm({ gift }: { gift?: Gift }) {
         </div>
 
         <div className="form-group">
+          <label htmlFor="imageUpload" className="form-label">
+            Upload Image (optional)
+          </label>
+          <input
+            ref={fileInputRef}
+            type="file"
+            id="imageUpload"
+            accept={ALLOWED_IMAGE_MIME_TYPES.join(',')}
+            className="form-file-input"
+            disabled={isPending || isUploading}
+            onChange={handleFileChange}
+            aria-describedby="image-upload-help"
+          />
+          <p id="image-upload-help" className="form-help">
+            JPEG, PNG, WebP, or GIF up to 4 MB. Uploading fills in the Image URL
+            below automatically.
+          </p>
+          {isUploading ? (
+            <p className="form-help" aria-live="polite">
+              Uploading image…
+            </p>
+          ) : null}
+          {uploadError ? (
+            <p role="alert" className="inline-alert">
+              {uploadError}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="form-group">
           <label htmlFor="imageURL" className="form-label">
             Image URL (optional)
           </label>
           <input
-            type="url"
+            type="text"
+            inputMode="url"
             id="imageURL"
             name="imageURL"
-            defaultValue={gift?.imageURL ?? ''}
+            value={imageURL}
+            onChange={(e) => {
+              setImageURL(e.target.value);
+              setUploadError(null);
+            }}
             className="form-input"
-            disabled={isPending}
+            disabled={isPending || isUploading}
           />
+          {previewSrc ? (
+            <div className="form-image-preview">
+              <div className="form-image-preview-frame">
+                <GiftImage src={previewSrc} alt="Gift image preview" />
+              </div>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={isPending || isUploading}
+                onClick={() => {
+                  setImageURL('');
+                  setUploadError(null);
+                  resetFileInput();
+                }}
+              >
+                Remove image
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <div className="form-group">
@@ -199,16 +312,16 @@ export function GiftForm({ gift }: { gift?: Gift }) {
         </div>
 
         <div className="form-actions">
-          <button type="submit" className="btn-primary" disabled={isPending}>
+          <button type="submit" className="btn-primary" disabled={isPending || isUploading}>
             {isPending ? (gift ? 'Saving…' : 'Adding…') : (gift ? 'Save Gift' : 'Add Gift')}
           </button>
           {gift ? (
             <button
               type="button"
               className="btn-secondary"
-              disabled={isPending}
+              disabled={isPending || isUploading}
               onClick={() => {
-                if (isPending || mutationPending.current) return;
+                if (isPending || isUploading || mutationPending.current) return;
                 setDeleteError(null);
                 dialogRef.current?.showModal();
               }}

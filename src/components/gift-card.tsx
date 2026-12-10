@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Gift } from '@/db/schema';
-import { safeWebURL } from '@/lib/gift-input';
+import { safeImageURL, safeWebURL } from '@/lib/gift-input';
 import { ClaimControl } from './claim-control';
 import { GiftImage } from './gift-image';
 
@@ -9,7 +9,7 @@ export interface GiftCardProps {
 }
 
 export function GiftCard({ gift }: GiftCardProps) {
-  const safeImageUrl = safeWebURL(gift.imageURL);
+  const safeImageUrl = safeImageURL(gift.imageURL);
   const safePurchaseUrl = safeWebURL(gift.purchaseURL);
   const description = gift.description?.trim() ? gift.description.trim() : null;
 

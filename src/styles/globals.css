@@ -680,8 +680,63 @@ textarea:focus-visible {
   border-color: var(--ink-primary);
 }
 
-.form-actions {
+
+.form-file-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--control-border);
+  background-color: var(--bg-base);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 0.9rem;
+  transition: border-color var(--transition-fast);
+}
+
+.form-file-input:hover:not(:disabled),
+.form-file-input:focus:not(:disabled) {
+  border-color: var(--ink-primary);
+}
+
+.form-file-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.form-file-input::file-selector-button {
+  min-height: 32px;
+  margin-right: 12px;
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--control-border);
+  background-color: var(--bg-base);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--transition-fast);
+}
+
+.form-file-input:not(:disabled)::file-selector-button:hover {
+  border-color: var(--ink-primary);
+}
+
+.form-image-preview {
   display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.form-image-preview-frame {
+  width: 100%;
+  max-width: 240px;
+}
+
+.form-actions {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { parseGiftInput, safeWebURL } from './gift-input';
+import {
+  parseGiftInput,
+  safeImageURL,
+  safeWebURL,
+  uploadedImageIdFromURL,
+} from './gift-input';
 
 const validInput = {
   name: 'Gift',
@@ -27,6 +32,29 @@ describe('safeWebURL', () => {
     expect(safeWebURL('ftp://example.com/file')).toBeNull();
     expect(safeWebURL('/relative/path')).toBeNull();
     expect(safeWebURL('not a url')).toBeNull();
+  });
+});
+
+describe('uploadedImageIdFromURL & safeImageURL', () => {
+  const uuid = '123e4567-e89b-12d3-a456-426614174000';
+
+  it('extracts and normalizes UUIDs from uploaded image paths', () => {
+    expect(uploadedImageIdFromURL(`/api/images/${uuid}`)).toBe(uuid);
+    expect(uploadedImageIdFromURL(`  /api/images/${uuid.toUpperCase()}  `)).toBe(uuid);
+    expect(uploadedImageIdFromURL('/api/images/not-a-uuid')).toBeNull();
+    expect(uploadedImageIdFromURL('https://example.com/api/images/' + uuid)).toBeNull();
+    expect(uploadedImageIdFromURL(null)).toBeNull();
+  });
+
+  it('accepts uploaded image paths and http/https URLs while rejecting unsafe schemes', () => {
+    expect(safeImageURL(`/api/images/${uuid}`)).toBe(`/api/images/${uuid}`);
+    expect(safeImageURL(`  /api/images/${uuid.toUpperCase()}  `)).toBe(`/api/images/${uuid}`);
+    expect(safeImageURL('https://example.com/photo.jpg')).toBe('https://example.com/photo.jpg');
+    expect(safeImageURL('/api/images/bad')).toBeNull();
+    expect(safeImageURL('/other/path')).toBeNull();
+    expect(safeImageURL('//evil.com/x.png')).toBeNull();
+    expect(safeImageURL('javascript:alert(1)')).toBeNull();
+    expect(safeImageURL('data:image/png;base64,AAAA')).toBeNull();
   });
 });
 
@@ -110,6 +138,26 @@ describe('parseGiftInput', () => {
   it.each(['imageURL', 'purchaseURL'])('rejects unsafe %s protocols', (field) => {
     expect(
       parseGiftInput({ ...validInput, [field]: 'javascript:alert(1)' }).ok,
+    ).toBe(false);
+  });
+
+  it('accepts uploaded image paths for imageURL while rejecting them for purchaseURL', () => {
+    const uuid = '123e4567-e89b-12d3-a456-426614174000';
+    expect(
+      parseGiftInput({
+        ...validInput,
+        imageURL: ` /api/images/${uuid.toUpperCase()} `,
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { imageURL: `/api/images/${uuid}` },
+    });
+
+    expect(
+      parseGiftInput({
+        ...validInput,
+        purchaseURL: `/api/images/${uuid}`,
+      }).ok,
     ).toBe(false);
   });
 

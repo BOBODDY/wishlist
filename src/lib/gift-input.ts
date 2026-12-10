@@ -16,6 +16,11 @@ export type ParseGiftInputResult =
 
 const DECIMAL_NUMBER_PATTERN = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
+export const UPLOADED_IMAGE_URL_PREFIX = '/api/images/';
+
+const UPLOADED_IMAGE_URL_PATTERN =
+  /^\/api\/images\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
 export function safeWebURL(value: string | null): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
@@ -30,6 +35,21 @@ export function safeWebURL(value: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+export function uploadedImageIdFromURL(value: string | null): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  const match = UPLOADED_IMAGE_URL_PATTERN.exec(trimmed);
+  return match ? match[1].toLowerCase() : null;
+}
+
+export function safeImageURL(value: string | null): string | null {
+  const imageId = uploadedImageIdFromURL(value);
+  if (imageId) {
+    return `${UPLOADED_IMAGE_URL_PREFIX}${imageId}`;
+  }
+  return safeWebURL(value);
 }
 
 export function parseGiftInput(input: unknown): ParseGiftInputResult {
@@ -66,9 +86,9 @@ export function parseGiftInput(input: unknown): ParseGiftInputResult {
   const rawImageURL = record.imageURL.trim();
   let imageURL: string | null = null;
   if (rawImageURL) {
-    imageURL = safeWebURL(rawImageURL);
+    imageURL = safeImageURL(rawImageURL);
     if (!imageURL) {
-      return { ok: false, error: 'Image URL must use http or https.' };
+      return { ok: false, error: 'Image URL must use http, https, or an uploaded image.' };
     }
   }
 
