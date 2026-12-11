@@ -44,15 +44,23 @@ export function uploadedImageIdFromURL(value: string | null): string | null {
   return match ? match[1].toLowerCase() : null;
 }
 
-export function safeImageURL(value: string | null): string | null {
+export function safeImageURL(value: string | null, origin?: string): string | null {
   const imageId = uploadedImageIdFromURL(value);
   if (imageId) {
     return `${UPLOADED_IMAGE_URL_PREFIX}${imageId}`;
   }
-  return safeWebURL(value);
+  const webURL = safeWebURL(value);
+  if (webURL && origin) {
+    const url = new URL(webURL);
+    const localImageId = url.origin === origin ? uploadedImageIdFromURL(url.pathname) : null;
+    if (localImageId) {
+      return `${UPLOADED_IMAGE_URL_PREFIX}${localImageId}`;
+    }
+  }
+  return webURL;
 }
 
-export function parseGiftInput(input: unknown): ParseGiftInputResult {
+export function parseGiftInput(input: unknown, origin?: string): ParseGiftInputResult {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
     return { ok: false, error: 'Invalid gift data.' };
   }
@@ -86,7 +94,7 @@ export function parseGiftInput(input: unknown): ParseGiftInputResult {
   const rawImageURL = record.imageURL.trim();
   let imageURL: string | null = null;
   if (rawImageURL) {
-    imageURL = safeImageURL(rawImageURL);
+    imageURL = safeImageURL(rawImageURL, origin);
     if (!imageURL) {
       return { ok: false, error: 'Image URL must use http, https, or an uploaded image.' };
     }

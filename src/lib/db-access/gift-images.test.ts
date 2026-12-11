@@ -7,8 +7,9 @@ import {
   deleteOrphanedGiftImages,
   getGiftImage,
   giftImageExists,
+  UploadedImageNotFoundError,
 } from './gift-images';
-import { createGift } from './gifts';
+import { createGift, getGift, listGifts, updateGift } from './gifts';
 
 let harness: TestDbHarness;
 
@@ -126,5 +127,70 @@ describe('gift-images db-access', () => {
     expect(await giftImageExists(harness.db, staleOrphanId)).toBe(false);
     expect(await giftImageExists(harness.db, recentOrphanId)).toBe(true);
     expect(await giftImageExists(harness.db, oldReferencedId)).toBe(true);
+  });
+
+  it('preserves legacy absolute references during immediate and scheduled cleanup', async () => {
+    const { id } = await createGiftImage(harness.db, {
+      contentType: 'image/png', data: Buffer.from([0x89]),
+    });
+    await harness.db.insert(gifts).values({
+      id: 'legacy-absolute', name: 'Legacy',
+      imageURL: `https://old.wishlist.example/api/images/${id.toUpperCase()}?v=1#preview`,
+    });
+    expect(await deleteGiftImageIfUnreferenced(harness.db, id)).toBe(false);
+    expect(await deleteOrphanedGiftImages(harness.db, new Date(Date.now() + 1000))).toEqual([]);
+    expect(await giftImageExists(harness.db, id)).toBe(true);
+  });
+
+  describe.each(['create', 'update'] as const)('%s racing with cleanup', (mutation) => {
+    it.each(['immediate', 'scheduled'] as const)('preserves a reference when the writer wins %s cleanup', async (cleanup) => {
+      const { id } = await createGiftImage(harness.db, {
+        contentType: 'image/png', data: Buffer.from([0x89]),
+      });
+      const input = {
+        name: 'Gift', description: null, estimatedPrice: null,
+        purchaseURL: null, imageURL: null, tags: [], isClaimable: false,
+      };
+      const existing = mutation === 'update' ? await createGift(harness.db, input) : null;
+      const next = { ...input, imageURL: `/api/images/${id}` };
+      const writer = existing
+        ? updateGift(harness.db, existing.id, next)
+        : createGift(harness.db, next);
+      const cleaner = cleanup === 'immediate'
+        ? deleteGiftImageIfUnreferenced(harness.db, id)
+        : deleteOrphanedGiftImages(harness.db, new Date(Date.now() + 1000));
+      const [saved, deleted] = await Promise.all([writer, cleaner]);
+      expect(saved?.imageURL).toBe(next.imageURL);
+      expect(deleted).toEqual(cleanup === 'immediate' ? false : []);
+      expect(await giftImageExists(harness.db, id)).toBe(true);
+    });
+
+    it.each(['immediate', 'scheduled'] as const)('rejects the write when %s cleanup wins', async (cleanup) => {
+      const { id } = await createGiftImage(harness.db, {
+        contentType: 'image/png', data: Buffer.from([0x89]),
+      });
+      const input = {
+        name: 'Gift', description: null, estimatedPrice: null,
+        purchaseURL: null, imageURL: null, tags: [], isClaimable: false,
+      };
+      const existing = mutation === 'update' ? await createGift(harness.db, input) : null;
+      const cleaner = cleanup === 'immediate'
+        ? deleteGiftImageIfUnreferenced(harness.db, id)
+        : deleteOrphanedGiftImages(harness.db, new Date(Date.now() + 1000));
+      const next = { ...input, imageURL: `/api/images/${id}` };
+      const writer = existing
+        ? updateGift(harness.db, existing.id, next)
+        : createGift(harness.db, next);
+      const [deleted] = await Promise.all([
+        cleaner, expect(writer).rejects.toBeInstanceOf(UploadedImageNotFoundError),
+      ]);
+      expect(deleted).toEqual(cleanup === 'immediate' ? true : [id]);
+      expect(await giftImageExists(harness.db, id)).toBe(false);
+      if (existing) {
+        expect(await getGift(harness.db, existing.id)).toEqual(existing);
+      } else {
+        expect(await listGifts(harness.db)).toEqual([]);
+      }
+    });
   });
 });

@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { giftImages, gifts } from '@/db/schema';
 import { createTestDb, type TestDbHarness } from '@/db/test-harness';
 import { authenticateAddGift } from '@/lib/add-gift-auth';
-import { createGiftImage, giftImageExists } from '@/lib/db-access/gift-images';
+import { createGiftImage, deleteOrphanedGiftImages, giftImageExists } from '@/lib/db-access/gift-images';
 import { createGift, getGift, listGifts, setGiftClaimed } from '@/lib/db-access/gifts';
 import { addGiftAction, claimGiftAction, deleteGiftAction, updateGiftAction } from './actions';
 
@@ -12,6 +12,7 @@ let harness: TestDbHarness;
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
+  headers: async () => new Headers({ origin: 'https://wishlist.example' }),
   cookies: async () => ({
     get(name: string) {
       const value = cookieValues.get(name);
@@ -326,6 +327,40 @@ describe('deleteGiftAction deletion', () => {
 
 describe('uploaded image validation and immediate cleanup in gift actions', () => {
   const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  it('normalizes same-origin URLs on add and edit without deleting the image', async () => {
+    await authenticateAddGift(password);
+    const { id } = await createGiftImage(harness.db, {
+      contentType: 'image/png',
+      data: pngBytes,
+    });
+    const absoluteURL = `https://wishlist.example/api/images/${id.toUpperCase()}?download=1#preview`;
+    expect(await addGiftAction({ ...input, imageURL: absoluteURL })).toEqual({ ok: true });
+    const [gift] = await listGifts(harness.db);
+    expect(gift.imageURL).toBe(`/api/images/${id}`);
+    expect(await updateGiftAction({
+      ...input, giftId: gift.id, imageURL: absoluteURL,
+    })).toEqual({ ok: true });
+    expect(await giftImageExists(harness.db, id)).toBe(true);
+    expect(await deleteOrphanedGiftImages(harness.db, new Date(Date.now() + 1000))).toEqual([]);
+    expect(await getGift(harness.db, gift.id)).toMatchObject({ imageURL: `/api/images/${id}` });
+  });
+
+  it('rejects nonexistent same-origin images but preserves external image URLs', async () => {
+    await authenticateAddGift(password);
+    const path = '/api/images/99999999-9999-9999-9999-999999999999';
+    expect(await addGiftAction({
+      ...input, imageURL: `https://wishlist.example${path}`,
+    })).toEqual({ ok: false, error: 'Uploaded image was not found. Please upload it again.' });
+    const externalURL = `https://other.example${path}`;
+    expect(await addGiftAction({ ...input, imageURL: externalURL })).toEqual({ ok: true });
+    const [gift] = await listGifts(harness.db);
+    expect(gift.imageURL).toBe(externalURL);
+    expect(await updateGiftAction({
+      ...input, giftId: gift.id, imageURL: `https://wishlist.example${path}`,
+    })).toEqual({ ok: false, error: 'Uploaded image was not found. Please upload it again.' });
+    expect(await getGift(harness.db, gift.id)).toMatchObject({ imageURL: externalURL });
+  });
 
   it('creates and updates gifts with existing uploaded images and rejects missing ones', async () => {
     await authenticateAddGift(password);

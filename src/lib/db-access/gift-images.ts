@@ -1,8 +1,46 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, lt, notExists, sql } from 'drizzle-orm';
+import { and, eq, lt, notExists, or, sql } from 'drizzle-orm';
 import { giftImages, gifts, type GiftImageRecord } from '../../db/schema';
-import { UPLOADED_IMAGE_URL_PREFIX } from '../gift-input';
+import { UPLOADED_IMAGE_URL_PREFIX, uploadedImageIdFromURL } from '../gift-input';
 import type { Db } from './db';
+
+export class UploadedImageNotFoundError extends Error {
+  constructor() {
+    super('Uploaded image was not found. Please upload it again.');
+  }
+}
+
+async function withGiftImageLock<T>(db: Db, operation: (tx: Db) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    // Reference checks/writes and cleanup share this transaction-scoped lock.
+    // Keep acquisition separate so subsequent queries see the preceding commit.
+    await tx.execute(sql`select pg_advisory_xact_lock(1734960756, 1768776039)`);
+    return operation(tx);
+  }, { isolationLevel: 'read committed' });
+}
+
+export async function withGiftImageReference<T>(
+  db: Db,
+  imageURL: string | null,
+  operation: (tx: Db) => Promise<T>,
+): Promise<T> {
+  const imageId = uploadedImageIdFromURL(imageURL);
+  if (!imageId) return operation(db);
+  return withGiftImageLock(db, async (tx) => {
+    if (!(await giftImageExists(tx, imageId))) {
+      throw new UploadedImageNotFoundError();
+    }
+    return operation(tx);
+  });
+}
+
+function imageIsReferenced(db: Db) {
+  return db.select({ one: sql`1` }).from(gifts).where(or(
+    eq(gifts.imageURL, sql`${UPLOADED_IMAGE_URL_PREFIX} || ${giftImages.id}`),
+    // Retain legacy absolute references, including URLs from former deployment hosts.
+    sql`${gifts.imageURL} ~* ('^https?://[^/]+/api/images/' || ${giftImages.id} || '([?#].*)?$')`,
+  ));
+}
 
 export async function createGiftImage(
   db: Db,
@@ -44,45 +82,24 @@ export async function deleteGiftImageIfUnreferenced(
   db: Db,
   id: string,
 ): Promise<boolean> {
-  const deleted = await db
-    .delete(giftImages)
-    .where(
-      and(
-        eq(giftImages.id, id),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(gifts)
-            .where(eq(gifts.imageURL, `${UPLOADED_IMAGE_URL_PREFIX}${id}`)),
-        ),
-      ),
-    )
-    .returning({ id: giftImages.id });
-  return deleted.length > 0;
+  return withGiftImageLock(db, async (tx) => {
+    const deleted = await tx
+      .delete(giftImages)
+      .where(and(eq(giftImages.id, id), notExists(imageIsReferenced(tx))))
+      .returning({ id: giftImages.id });
+    return deleted.length > 0;
+  });
 }
 
 export async function deleteOrphanedGiftImages(
   db: Db,
   olderThan: Date,
 ): Promise<string[]> {
-  const deleted = await db
-    .delete(giftImages)
-    .where(
-      and(
-        lt(giftImages.createdAt, olderThan),
-        notExists(
-          db
-            .select({ one: sql`1` })
-            .from(gifts)
-            .where(
-              eq(
-                gifts.imageURL,
-                sql`${UPLOADED_IMAGE_URL_PREFIX} || ${giftImages.id}`,
-              ),
-            ),
-        ),
-      ),
-    )
-    .returning({ id: giftImages.id });
-  return deleted.map((row) => row.id);
+  return withGiftImageLock(db, async (tx) => {
+    const deleted = await tx
+      .delete(giftImages)
+      .where(and(lt(giftImages.createdAt, olderThan), notExists(imageIsReferenced(tx))))
+      .returning({ id: giftImages.id });
+    return deleted.map((row) => row.id);
+  });
 }

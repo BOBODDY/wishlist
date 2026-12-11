@@ -56,6 +56,18 @@ describe('uploadedImageIdFromURL & safeImageURL', () => {
     expect(safeImageURL('javascript:alert(1)')).toBeNull();
     expect(safeImageURL('data:image/png;base64,AAAA')).toBeNull();
   });
+
+  it('normalizes only same-origin uploaded URLs, including query strings and fragments', () => {
+    const path = `/api/images/${uuid}`;
+    expect(safeImageURL(`https://wishlist.example${path.toUpperCase()}?v=1#image`,
+      'https://wishlist.example')).toBe(path);
+    for (const origin of ['https://other.example', 'http://wishlist.example', 'https://wishlist.example:8443']) {
+      const externalURL = `${origin}${path}?v=1#image`;
+      expect(safeImageURL(externalURL, 'https://wishlist.example')).toBe(externalURL);
+    }
+    expect(safeImageURL(`http://localhost:3000${path}`, 'http://localhost:3000')).toBe(path);
+    expect(safeImageURL(`https://wishlist.example${path}`)).toBe(`https://wishlist.example${path}`);
+  });
 });
 
 describe('parseGiftInput', () => {

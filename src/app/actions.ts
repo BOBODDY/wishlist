@@ -1,8 +1,9 @@
 'use server';
 
 import { refresh } from 'next/cache';
+import { headers } from 'next/headers';
 import { db } from '@/db';
-import { deleteGiftImageIfUnreferenced, giftImageExists } from '@/lib/db-access/gift-images';
+import { deleteGiftImageIfUnreferenced, UploadedImageNotFoundError } from '@/lib/db-access/gift-images';
 import { createGift, deleteGift, getGift, setGiftClaimed, updateGift } from '@/lib/db-access/gifts';
 import { parseGiftInput, uploadedImageIdFromURL, type GiftActionResult } from '@/lib/gift-input';
 import { hasAddGiftAccess } from '@/lib/add-gift-auth';
@@ -20,18 +21,17 @@ export async function addGiftAction(input: {
     return { ok: false, error: 'Please log in before adding a gift.' };
   }
 
-  const parsed = parseGiftInput(input);
+  const parsed = parseGiftInput(input, (await headers()).get('origin') ?? undefined);
   if (!parsed.ok) {
     return parsed;
   }
 
   try {
-    const imageId = uploadedImageIdFromURL(parsed.value.imageURL);
-    if (imageId && !(await giftImageExists(db, imageId))) {
-      return { ok: false, error: 'Uploaded image was not found. Please upload it again.' };
-    }
     await createGift(db, parsed.value);
   } catch (err) {
+    if (err instanceof UploadedImageNotFoundError) {
+      return { ok: false, error: err.message };
+    }
     console.error('Failed to add gift:', err);
     return { ok: false, error: 'Could not add gift. Try again.' };
   }
@@ -66,7 +66,7 @@ export async function updateGiftAction(input: {
   if (!giftId) {
     return { ok: false, error: 'Invalid gift ID.' };
   }
-  const parsed = parseGiftInput(input);
+  const parsed = parseGiftInput(input, (await headers()).get('origin') ?? undefined);
   if (!parsed.ok) {
     return parsed;
   }
@@ -79,11 +79,11 @@ export async function updateGiftAction(input: {
     if (!existing) {
       return { ok: false, error: 'Gift not found.' };
     }
-    if (nextImageId && !(await giftImageExists(db, nextImageId))) {
-      return { ok: false, error: 'Uploaded image was not found. Please upload it again.' };
-    }
     updated = await updateGift(db, giftId, parsed.value);
   } catch (err) {
+    if (err instanceof UploadedImageNotFoundError) {
+      return { ok: false, error: err.message };
+    }
     console.error('Failed to update gift:', err);
     return { ok: false, error: 'Could not update gift. Try again.' };
   }
